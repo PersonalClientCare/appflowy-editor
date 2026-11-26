@@ -22,24 +22,35 @@ class MessageLookup extends MessageLookupByLibrary {
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
-        "bold": MessageLookupByLibrary.simpleMessage("Fett gedruckt"),
-        "bulletedList":
-            MessageLookupByLibrary.simpleMessage("Aufzählungsliste"),
-        "checkbox": MessageLookupByLibrary.simpleMessage("Kontrollkästchen"),
-        "embedCode": MessageLookupByLibrary.simpleMessage("Code einbetten"),
-        "heading1": MessageLookupByLibrary.simpleMessage("Überschrift 1"),
-        "heading2": MessageLookupByLibrary.simpleMessage("Überschrift 2"),
-        "heading3": MessageLookupByLibrary.simpleMessage("Überschrift 3"),
-        "highlight": MessageLookupByLibrary.simpleMessage("Markieren"),
-        "image": MessageLookupByLibrary.simpleMessage("Bild"),
-        "italic": MessageLookupByLibrary.simpleMessage("kursiv"),
-        "link": MessageLookupByLibrary.simpleMessage("Verknüpfung"),
-        "numberedList":
-            MessageLookupByLibrary.simpleMessage("NummerierteListe"),
-        "quote": MessageLookupByLibrary.simpleMessage("zitieren"),
-        "strikethrough":
-            MessageLookupByLibrary.simpleMessage("durchgestrichen"),
-        "text": MessageLookupByLibrary.simpleMessage("Text"),
-        "underline": MessageLookupByLibrary.simpleMessage("unterstreichen")
-      };
+    "addYourLink": MessageLookupByLibrary.simpleMessage("Link hinzufügen"),
+    "bold": MessageLookupByLibrary.simpleMessage("Fett gedruckt"),
+    "bulletedList": MessageLookupByLibrary.simpleMessage("Aufzählungsliste"),
+    "cancel": MessageLookupByLibrary.simpleMessage("Abbrechen"),
+    "checkbox": MessageLookupByLibrary.simpleMessage("Kontrollkästchen"),
+    "copyLink": MessageLookupByLibrary.simpleMessage("Link kopieren"),
+    "done": MessageLookupByLibrary.simpleMessage("Fertig"),
+    "editLink": MessageLookupByLibrary.simpleMessage("Link bearbeiten"),
+    "embedCode": MessageLookupByLibrary.simpleMessage("Code einbetten"),
+    "heading1": MessageLookupByLibrary.simpleMessage("Überschrift 1"),
+    "heading2": MessageLookupByLibrary.simpleMessage("Überschrift 2"),
+    "heading3": MessageLookupByLibrary.simpleMessage("Überschrift 3"),
+    "highlight": MessageLookupByLibrary.simpleMessage("Markieren"),
+    "image": MessageLookupByLibrary.simpleMessage("Bild"),
+    "incorrectLink": MessageLookupByLibrary.simpleMessage("Ungültiger Link"),
+    "italic": MessageLookupByLibrary.simpleMessage("kursiv"),
+    "link": MessageLookupByLibrary.simpleMessage("Verknüpfung"),
+    "linkAddressHint": MessageLookupByLibrary.simpleMessage(
+      "Bitte URL eingeben",
+    ),
+    "linkText": MessageLookupByLibrary.simpleMessage("Text"),
+    "linkTextHint": MessageLookupByLibrary.simpleMessage("Bitte Text eingeben"),
+    "numberedList": MessageLookupByLibrary.simpleMessage("NummerierteListe"),
+    "openLink": MessageLookupByLibrary.simpleMessage("Link öffnen"),
+    "quote": MessageLookupByLibrary.simpleMessage("zitieren"),
+    "removeLink": MessageLookupByLibrary.simpleMessage("Link entfernen"),
+    "strikethrough": MessageLookupByLibrary.simpleMessage("durchgestrichen"),
+    "text": MessageLookupByLibrary.simpleMessage("Text"),
+    "underline": MessageLookupByLibrary.simpleMessage("unterstreichen"),
+    "urlHint": MessageLookupByLibrary.simpleMessage("URL"),
+  };
 }
