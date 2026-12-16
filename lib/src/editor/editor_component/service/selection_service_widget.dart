@@ -41,6 +41,20 @@ class _SelectionServiceWidgetState extends State<SelectionServiceWidget>
   AppFlowySelectionService get forward =>
       forwardKey.currentState as AppFlowySelectionService;
 
+  late EditorState _editorState;
+
+  @override
+  void initState() {
+    super.initState();
+    _editorState = context.read<EditorState>();
+  }
+
+  @override
+  void dispose() {
+    _editorState.service.selectionServiceDisposals.value++;
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (PlatformExtension.isDesktopOrWeb) {

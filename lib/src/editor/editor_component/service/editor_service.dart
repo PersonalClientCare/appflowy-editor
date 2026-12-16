@@ -7,6 +7,10 @@ class EditorService {
     debugLabel: 'appflowy_editor_selection_service',
   );
 
+  // Bumped when the selection service is torn down. Unlike the selection
+  // itself, this fires even when no selection is set.
+  final selectionServiceDisposals = ValueNotifier<int>(0);
+
   AppFlowySelectionService get selectionService {
     assert(
       selectionServiceKey.currentState != null &&

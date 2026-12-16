@@ -49,30 +49,62 @@ class SelectionMenu extends SelectionMenuService {
   Alignment _alignment = Alignment.topLeft;
   int itemCountFilter;
 
+  // The service's selection at show time. It turns null when its widget is
+  // disposed, which is how a closing host is noticed.
+  ValueNotifier<Selection?>? _serviceSelection;
+
   @override
   void dismiss() {
     // The overlay can remain mounted until the next frame. The next key
     // must already be routed to the editor once the menu is dismissed.
     _detachInput?.call();
     _detachInput = null;
-    if (_selectionMenuEntry != null) {
+    final entry = _selectionMenuEntry;
+    _selectionMenuEntry = null;
+    _stopListening();
+
+    if (entry != null && !editorState.isDisposed) {
       editorState.service.keyboardService?.enable();
       editorState.service.scrollService?.enable();
     }
-
-    _selectionMenuEntry?.remove();
-    _selectionMenuEntry = null;
+    entry?.remove();
 
     // workaround: SelectionService has been released after hot reload.
-    final isSelectionDisposed =
-        editorState.service.selectionServiceKey.currentState == null;
-    if (!isSelectionDisposed) {
-      final selectionService = editorState.service.selectionService;
+    final isEditorLive = !editorState.isDisposed &&
+        editorState.service.selectionServiceKey.currentState != null;
+    if (isEditorLive) {
       // focus to reload the selection after the menu dismissed.
       editorState.selection = editorState.selection;
-      selectionService.currentSelection.removeListener(_onSelectionChange);
     }
   }
+
+  /// Dismisses once the frame is done. Used when the host is being torn down:
+  /// the overlay must not change mid-build, and the editor's services are gone.
+  void _dismissAfterFrame() {
+    final entry = _selectionMenuEntry;
+    _stopListening();
+    if (entry == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_selectionMenuEntry == entry) {
+        dismiss();
+      }
+    });
+  }
+
+  void _stopListening() {
+    editorState.onDispose.removeListener(_onEditorDispose);
+    editorState.service.selectionServiceDisposals.removeListener(
+      _onSelectionServiceDisposed,
+    );
+    _serviceSelection?.removeListener(_onSelectionChange);
+    _serviceSelection = null;
+  }
+
+  RenderBox? get _overlayBox =>
+      Overlay.of(context, rootOverlay: true).context.findRenderObject()
+          as RenderBox?;
 
   @override
   Future<void> show() async {
@@ -92,59 +124,59 @@ class SelectionMenu extends SelectionMenuService {
 
     final selectionService = editorState.service.selectionService;
     final selectionRects = selectionService.selectionRects;
-    if (selectionRects.isEmpty) {
+    final overlayBox = _overlayBox;
+    if (selectionRects.isEmpty || overlayBox == null) {
       return;
     }
 
     calculateSelectionMenuOffset(selectionRects.first);
     final (left, top, right, bottom) = getPosition();
 
-    final editorHeight = editorState.renderBox!.size.height;
-    final editorWidth = editorState.renderBox!.size.width;
-
+    // The tap-away area covers the overlay the menu is positioned in.
     _selectionMenuEntry = OverlayEntry(
       builder: (context) {
-        return SizedBox(
-          width: editorWidth,
-          height: editorHeight,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              dismiss();
-            },
-            child: Stack(
-              children: [
-                Positioned(
-                  top: top,
-                  bottom: bottom,
-                  left: left,
-                  right: right,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SelectionMenuWidget(
-                      selectionMenuStyle: style,
-                      singleColumn: singleColumn,
-                      items: selectionMenuItems
-                        ..forEach((element) {
-                          element.deleteSlash = deleteSlashByDefault;
-                          element.deleteKeywords = deleteKeywordsByDefault;
-                          element.onSelected = () {
-                            dismiss();
-                          };
-                        }),
-                      maxItemInRow: 5,
-                      editorState: editorState,
-                      itemCountFilter: itemCountFilter,
-                      menuService: this,
-                      queryStart: queryStart,
-                      onExit: dismiss,
-                      onInputAttached: (detach) => _detachInput = detach,
-                      deleteSlashByDefault: deleteSlashByDefault,
-                    ),
+        return SizedBox.expand(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    dismiss();
+                  },
+                ),
+              ),
+              Positioned(
+                top: top,
+                bottom: bottom,
+                left: left,
+                right: right,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SelectionMenuWidget(
+                    selectionMenuStyle: style,
+                    singleColumn: singleColumn,
+                    items: selectionMenuItems
+                      ..forEach((element) {
+                        element.deleteSlash = deleteSlashByDefault;
+                        element.deleteKeywords = deleteKeywordsByDefault;
+                        element.onSelected = () {
+                          dismiss();
+                        };
+                      }),
+                    maxItemInRow: 5,
+                    editorState: editorState,
+                    itemCountFilter: itemCountFilter,
+                    menuService: this,
+                    queryStart: queryStart,
+                    onExit: dismiss,
+                    onInputAttached: (detach) => _detachInput = detach,
+                    deleteSlashByDefault: deleteSlashByDefault,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -154,7 +186,13 @@ class SelectionMenu extends SelectionMenuService {
 
     editorState.service.keyboardService?.enable();
     editorState.service.scrollService?.disable();
-    selectionService.currentSelection.addListener(_onSelectionChange);
+    editorState.onDispose.addListener(_onEditorDispose);
+    // The service's selection is UI-only: typing moves the editor selection
+    // without touching it, so the menu stays open while its query is edited.
+    _serviceSelection = selectionService.currentSelection;
+    _serviceSelection!.addListener(_onSelectionChange);
+    editorState.service.selectionServiceDisposals
+        .addListener(_onSelectionServiceDisposed);
   }
 
   @override
@@ -174,17 +212,19 @@ class SelectionMenu extends SelectionMenuService {
       return;
     }
 
-    // workaround: SelectionService has been released after hot reload.
-    final isSelectionDisposed =
-        editorState.service.selectionServiceKey.currentState == null;
-    if (!isSelectionDisposed) {
-      final selectionService = editorState.service.selectionService;
-      if (selectionService.currentSelection.value == null) {
-        return;
-      }
+    if (_serviceSelection?.value == null) {
+      return;
     }
 
     dismiss();
+  }
+
+  void _onSelectionServiceDisposed() {
+    _dismissAfterFrame();
+  }
+
+  void _onEditorDispose() {
+    _dismissAfterFrame();
   }
 
   @override
@@ -216,52 +256,58 @@ class SelectionMenu extends SelectionMenuService {
   }
 
   void calculateSelectionMenuOffset(Rect rect) {
+    final overlayBox = _overlayBox;
+    if (overlayBox == null) {
+      return;
+    }
+
     // Workaround: We can customize the padding through the [EditorStyle],
     // but the coordinates of overlay are not properly converted currently.
     // Just subtract the padding here as a result.
     const menuOffset = Offset(0, 10);
-    final editorOffset =
-        editorState.renderBox?.localToGlobal(Offset.zero) ?? Offset.zero;
-    final editorHeight = editorState.renderBox!.size.height;
-    final editorWidth = editorState.renderBox!.size.width;
+    // The rect is global, but the menu is positioned in the overlay's space,
+    // which is not the window origin when the editor sits in a dialog.
+    final overlaySize = overlayBox.size;
 
     // show below default
     _alignment = Alignment.topLeft;
-    final bottomRight = rect.bottomRight;
-    final topRight = rect.topRight;
-    var offset = bottomRight + menuOffset;
-    _offset = Offset(
-      offset.dx,
-      offset.dy,
-    );
+    var offset = overlayBox.globalToLocal(rect.bottomRight) + menuOffset;
+    _offset = offset;
 
     // show above
-    if (offset.dy + menuHeight >= editorOffset.dy + editorHeight) {
-      offset = topRight - menuOffset;
+    if (offset.dy + menuHeight >= overlaySize.height) {
+      offset = overlayBox.globalToLocal(rect.topRight) - menuOffset;
       _alignment = Alignment.bottomLeft;
 
       _offset = Offset(
         offset.dx,
-        editorHeight + editorOffset.dy - offset.dy,
+        overlaySize.height - offset.dy,
       );
     }
 
     // show on right
-    if (_offset.dx + menuWidth < editorOffset.dx + editorWidth) {
+    if (_offset.dx + menuWidth < overlaySize.width) {
       _offset = Offset(
         _offset.dx,
         _offset.dy,
       );
-    } else if (offset.dx - editorOffset.dx > menuWidth) {
+    } else if (offset.dx > menuWidth) {
       // show on left
       _alignment = _alignment == Alignment.topLeft
           ? Alignment.topRight
           : Alignment.bottomRight;
 
       _offset = Offset(
-        editorWidth - _offset.dx + editorOffset.dx,
+        overlaySize.width - _offset.dx,
         _offset.dy,
       );
+    }
+
+    // Neither side fits: keep a left-anchored menu inside the overlay.
+    if (_alignment == Alignment.topLeft || _alignment == Alignment.bottomLeft) {
+      final maxLeft =
+          (overlaySize.width - menuWidth).clamp(0.0, double.infinity);
+      _offset = Offset(_offset.dx.clamp(0.0, maxLeft).toDouble(), _offset.dy);
     }
   }
 }

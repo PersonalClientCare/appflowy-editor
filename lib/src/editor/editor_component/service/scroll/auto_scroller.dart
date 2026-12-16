@@ -53,6 +53,11 @@ class AutoScroller extends EdgeDraggingAutoScroller
     lastDuration = duration;
     lastEdgeOffset = edgeOffset;
     lastDirection = direction;
+    // The target must fit in the viewport: a longer one cannot be shown whole.
+    // Half the viewport keeps the point with a margin; the point stays at the
+    // target's anchor edge (directional) or centre (undirected).
+    final double halfViewport = scrollable.position.viewportDimension / 2;
+    edgeOffset = edgeOffset > halfViewport ? halfViewport : edgeOffset;
     if (direction != null && direction == AxisDirection.up) {
       return startAutoScrollIfNecessary(
         Rect.fromLTWH(offset.dx, offset.dy - edgeOffset, 1, edgeOffset),
