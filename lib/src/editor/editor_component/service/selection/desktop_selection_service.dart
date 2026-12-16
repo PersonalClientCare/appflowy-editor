@@ -88,13 +88,15 @@ class _DesktopSelectionServiceWidgetState
   void didChangeMetrics() {
     super.didChangeMetrics();
 
-    // Need to refresh the selection when the metrics changed.
-    if (currentSelection.value != null) {
+    // Need to refresh the selection when the metrics changed. The editor
+    // selection is the source: transactions (e.g. typing) move it without
+    // touching currentSelection, which the selection menu listens to.
+    if (currentSelection.value != null || editorState.selection != null) {
       Debounce.debounce(
         'didChangeMetrics - update selection ',
         const Duration(milliseconds: 100),
         () {
-          final selection = currentSelection.value;
+          final selection = editorState.selection;
           if (!mounted || selection == null) {
             return;
           }
@@ -596,8 +598,6 @@ class _DesktopSelectionServiceWidgetState
     final selection = editorState.selectionNotifier.value;
     if (selection == null) {
       clearSelection();
-    } else {
-      currentSelection.value = selection;
     }
   }
 
