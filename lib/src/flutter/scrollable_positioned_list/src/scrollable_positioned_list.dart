@@ -533,13 +533,16 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       final scrollCompleter = Completer<void>();
       _stopScroll(canceled: true);
       SchedulerBinding.instance.addPostFrameCallback((_) async {
-        await _startScroll(
-          index: index,
-          alignment: alignment,
-          duration: duration,
-          curve: curve,
-          opacityAnimationWeights: opacityAnimationWeights,
-        );
+        // Still complete when disposed, so the caller does not wait forever.
+        if (mounted) {
+          await _startScroll(
+            index: index,
+            alignment: alignment,
+            duration: duration,
+            curve: curve,
+            opacityAnimationWeights: opacityAnimationWeights,
+          );
+        }
         scrollCompleter.complete();
       });
       await scrollCompleter.future;
@@ -585,6 +588,12 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
       startAnimationCallback = () {
         SchedulerBinding.instance.addPostFrameCallback((_) {
           startAnimationCallback = () {};
+          if (!mounted) {
+            startCompleter.complete();
+            endCompleter.complete();
+
+            return;
+          }
           _animationController?.dispose();
           _animationController =
               AnimationController(vsync: this, duration: duration)..forward();

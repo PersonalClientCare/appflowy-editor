@@ -2,6 +2,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_editor/src/editor/editor_component/service/ime/character_shortcut_event_helper.dart';
 import 'package:appflowy_editor/src/editor/editor_component/service/ime/delta_input_impl.dart';
 import 'package:appflowy_editor/src/editor/util/platform_extension.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 Future<void> onReplace(
@@ -49,32 +50,27 @@ Future<void> onReplace(
     // Only autocorrect if the word is actually misspelled.
     TextEditingDeltaReplacement replacementToApply = replacement;
     try {
+      // A composition in progress (e.g. dead keys or a CJK reading) is not a
+      // finished word, so it must not be replaced by a suggestion.
       if ((PlatformExtension.isMacOS ||
               PlatformExtension.isLinux ||
               PlatformExtension.isWindows) &&
-          editorState.spellCheckConfiguration != null) {
+          editorState.spellCheckConfiguration != null &&
+          replacement.composing.isCollapsed) {
         final replText = replacement.replacementText.trim();
         if (replText.isNotEmpty && !replText.contains(RegExp(r"\s"))) {
-          await SpellChecker.instance
-              .initialize(config: editorState.spellCheckConfiguration!);
-          // First check if the word is misspelled
-          final isValid = await SpellChecker.instance.checkWord(replText);
-          if (!isValid) {
-            // Only suggest corrections for confirmed misspellings
-            final suggestions =
-                SpellChecker.instance.suggest(replText, maxSuggestions: 1);
-            if (suggestions.isNotEmpty) {
-              final top = suggestions.first;
-              if (top.toLowerCase() != replText.toLowerCase()) {
-                replacementToApply = TextEditingDeltaReplacement(
-                  oldText: replacement.oldText,
-                  replacementText: top,
-                  replacedRange: replacement.replacedRange,
-                  selection: replacement.selection,
-                  composing: replacement.composing,
-                );
-              }
-            }
+          final top = await _topAutocorrection(
+            replText,
+            editorState.spellCheckConfiguration!,
+          );
+          if (top != null && top.toLowerCase() != replText.toLowerCase()) {
+            replacementToApply = TextEditingDeltaReplacement(
+              oldText: replacement.oldText,
+              replacementText: top,
+              replacedRange: replacement.replacedRange,
+              selection: replacement.selection,
+              composing: replacement.composing,
+            );
           }
         }
       }
@@ -118,6 +114,33 @@ Future<void> onReplace(
       characterShortcutEvents,
     );
   }
+}
+
+/// Replaces the native spell checker in tests, which cannot load hunspell.
+@visibleForTesting
+Future<String?> Function(
+  String word,
+  AppFlowySpellCheckConfiguration config,
+)? autocorrectionOverride;
+
+/// The suggestion for a confirmed misspelling of [word], or null.
+Future<String?> _topAutocorrection(
+  String word,
+  AppFlowySpellCheckConfiguration config,
+) async {
+  final override = autocorrectionOverride;
+  if (override != null) {
+    return override(word, config);
+  }
+  await SpellChecker.instance.initialize(config: config);
+  // First check if the word is misspelled
+  if (SpellChecker.instance.checkWord(word)) {
+    return null;
+  }
+  // Only suggest corrections for confirmed misspellings
+  final suggestions = SpellChecker.instance.suggest(word, maxSuggestions: 1);
+
+  return suggestions.isEmpty ? null : suggestions.first;
 }
 
 extension on TextEditingDeltaReplacement {

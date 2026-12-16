@@ -323,6 +323,13 @@ class _PositionedListState extends State<PositionedList> {
     if (!updateScheduled) {
       updateScheduled = true;
       SchedulerBinding.instance.addPostFrameCallback((_) {
+        // The list may have been disposed since this callback was scheduled
+        // (e.g. an auto-scroll that is still running while the editor closes).
+        if (!mounted) {
+          updateScheduled = false;
+
+          return;
+        }
         final elements = registeredElements.value;
         if (elements == null) {
           updateScheduled = false;
