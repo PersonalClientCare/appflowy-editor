@@ -37,6 +37,7 @@ CharacterShortcutEvent customSlashCommand(
   bool singleColumn = true,
   SelectionMenuStyle style = SelectionMenuStyle.light,
   Set<String> supportSlashMenuNodeTypes = _defaultSupportSlashMenuNodeTypes,
+  double menuHeight = 300,
 }) {
   return CharacterShortcutEvent(
     key: 'show the slash menu',
@@ -49,6 +50,7 @@ CharacterShortcutEvent customSlashCommand(
       singleColumn: singleColumn,
       style: style,
       supportSlashMenuNodeTypes: supportSlashMenuNodeTypes,
+      menuHeight: menuHeight,
     ),
   );
 }
@@ -62,6 +64,7 @@ Future<bool> _showSlashMenu(
   bool deleteKeywordsByDefault = false,
   SelectionMenuStyle style = SelectionMenuStyle.light,
   Set<String> supportSlashMenuNodeTypes = _defaultSupportSlashMenuNodeTypes,
+  double menuHeight = 300,
 }) async {
   if (PlatformExtension.isMobile) {
     return false;
@@ -110,6 +113,7 @@ Future<bool> _showSlashMenu(
       deleteKeywordsByDefault: deleteKeywordsByDefault,
       singleColumn: singleColumn,
       style: style,
+      menuHeight: menuHeight,
     );
     if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
       unawaited(_selectionMenuService!.show());
