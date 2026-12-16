@@ -35,6 +35,11 @@ class _ScrollServiceWidgetState extends State<ScrollServiceWidget>
 
   Selection? lastSelection;
 
+  // True while the selection listener starts or refreshes the active auto
+  // scroll, so a keyboard edit can keep steering a scroll that is running.
+  bool _startingFromSelection = false;
+  bool _autoScrollFollowsSelection = false;
+
   @override
   void initState() {
     super.initState();
@@ -109,7 +114,8 @@ class _ScrollServiceWidgetState extends State<ScrollServiceWidget>
       // For desktop: if auto-scroller is already scrolling (from drag-to-select),
       // don't override it here. The desktop_selection_service handles drag scrolling.
       if (PlatformExtension.isDesktopOrWeb &&
-          (editorState.autoScroller?.scrolling ?? false)) {
+          (editorState.autoScroller?.scrolling ?? false) &&
+          !_autoScrollFollowsSelection) {
         return;
       }
 
@@ -189,12 +195,14 @@ class _ScrollServiceWidgetState extends State<ScrollServiceWidget>
         if (_forwardKey.currentContext == null) {
           return;
         }
+        _startingFromSelection = true;
         startAutoScroll(
           endTouchPoint,
           edgeOffset: editorState.autoScrollEdgeOffset,
           direction: direction,
           duration: Duration.zero,
         );
+        _startingFromSelection = false;
       }
     });
   }
@@ -247,6 +255,10 @@ class _ScrollServiceWidgetState extends State<ScrollServiceWidget>
     AxisDirection? direction,
     Duration? duration,
   }) {
+    // A drag that takes over a running scroll must keep control of it.
+    final wasScrolling = editorState.autoScroller?.scrolling ?? false;
+    _autoScrollFollowsSelection = _startingFromSelection &&
+        (!wasScrolling || _autoScrollFollowsSelection);
     forward.startAutoScroll(
       offset,
       edgeOffset: edgeOffset,

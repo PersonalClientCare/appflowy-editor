@@ -1,4 +1,5 @@
 import 'package:appflowy_editor/src/editor/editor_component/service/scroll/auto_scroller.dart';
+import 'package:appflowy_editor/src/flutter/scrollable_helpers.dart' as fork;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -130,6 +131,168 @@ void main() {
         expect(scroller.capturedRect!.center, offset);
         expect(scroller.capturedRect!.width, edgeOffset);
         expect(scroller.capturedRect!.height, edgeOffset);
+      },
+    );
+  });
+
+  group('EdgeDraggingAutoScroller', () {
+    // Regression test for an unbounded microtask loop: with a zero-height
+    // viewport the drag target lies both above and below the viewport edges,
+    // so every step moved the position back and forth between its limits and
+    // the recursion never yielded to a frame (the editor froze).
+    testWidgets(
+      'stops instead of oscillating when the viewport has no extent',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                height: 0,
+                child: SingleChildScrollView(child: SizedBox(height: 24)),
+              ),
+            ),
+          ),
+        );
+        final scrollableState =
+            tester.state<ScrollableState>(find.byType(Scrollable).first);
+        final origin =
+            tester.getTopLeft(find.byType(SingleChildScrollView).first);
+
+        final scroller = fork.EdgeDraggingAutoScroller(
+          scrollableState,
+          velocityScalar: 1,
+        );
+        // Zero duration is what the desktop selection path passes; it makes
+        // each step complete without yielding to a frame.
+        scroller.startAutoScrollIfNecessary(
+          Rect.fromLTWH(origin.dx, origin.dy - 10, 10, 20),
+          duration: Duration.zero,
+        );
+        for (var i = 0; i < 100 && scroller.scrolling; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        expect(scroller.scrolling, isFalse);
+        expect(scrollableState.position.pixels, 0);
+      },
+    );
+
+    // A directional drag longer than the viewport is shortened by AutoScroller
+    // to half the viewport, so its anchor point is brought into view and the
+    // scroll then stops instead of bouncing between the two edge checks.
+    testWidgets(
+      'brings a directional target longer than the viewport into view',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                height: 100,
+                child: SingleChildScrollView(child: SizedBox(height: 2000)),
+              ),
+            ),
+          ),
+        );
+        final scrollableState =
+            tester.state<ScrollableState>(find.byType(Scrollable).first);
+        final origin =
+            tester.getTopLeft(find.byType(SingleChildScrollView).first);
+
+        // The point at 150 lies below the 100 px viewport; the edge is 200 px.
+        final scroller = AutoScroller(scrollableState);
+        scroller.startAutoScroll(
+          Offset(origin.dx, origin.dy + 150),
+          edgeOffset: 200,
+          direction: AxisDirection.down,
+        );
+        for (var i = 0; i < 300 && scroller.scrolling; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        expect(scroller.scrolling, isFalse);
+        // The point is visible once its offset 150 is within [pixels, pixels+100].
+        expect(scrollableState.position.pixels, greaterThanOrEqualTo(50));
+        expect(scrollableState.position.pixels, lessThanOrEqualTo(150));
+      },
+    );
+
+    // An undirected drag is centred on its point, so shortening it to half the
+    // viewport must keep the point, not one of the edges, in view.
+    testWidgets(
+      'brings the centre of an undirected target longer than the viewport into view',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                height: 100,
+                child: SingleChildScrollView(child: SizedBox(height: 2000)),
+              ),
+            ),
+          ),
+        );
+        final scrollableState =
+            tester.state<ScrollableState>(find.byType(Scrollable).first);
+        final origin =
+            tester.getTopLeft(find.byType(SingleChildScrollView).first);
+
+        final scroller = AutoScroller(scrollableState);
+        scroller.startAutoScroll(
+          Offset(origin.dx + 5, origin.dy + 150),
+          edgeOffset: 200,
+        );
+        for (var i = 0; i < 300 && scroller.scrolling; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        expect(scroller.scrolling, isFalse);
+        expect(scrollableState.position.pixels, greaterThanOrEqualTo(50));
+        expect(scrollableState.position.pixels, lessThanOrEqualTo(150));
+      },
+    );
+
+    // Guards the fix against over-stopping: a drag target below the viewport
+    // must still be scrolled into view, frame by frame, and then stop there.
+    testWidgets(
+      'keeps scrolling towards a target below the viewport until the edge',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                height: 300,
+                child: SingleChildScrollView(child: SizedBox(height: 2000)),
+              ),
+            ),
+          ),
+        );
+        final scrollableState =
+            tester.state<ScrollableState>(find.byType(Scrollable).first);
+        final origin =
+            tester.getTopLeft(find.byType(SingleChildScrollView).first);
+
+        final scroller = fork.EdgeDraggingAutoScroller(
+          scrollableState,
+          velocityScalar: 1,
+        );
+        // The target is in content coordinates, so it is visible once the
+        // viewport (300 px) has scrolled past its bottom edge at 330.
+        scroller.startAutoScrollIfNecessary(
+          Rect.fromLTWH(origin.dx, origin.dy + 310, 10, 20),
+        );
+        expect(scroller.scrolling, isTrue);
+
+        for (var i = 0; i < 500 && scroller.scrolling; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        expect(scroller.scrolling, isFalse);
+        expect(scrollableState.position.pixels, greaterThanOrEqualTo(30));
+        expect(scrollableState.position.pixels, lessThan(60));
       },
     );
   });

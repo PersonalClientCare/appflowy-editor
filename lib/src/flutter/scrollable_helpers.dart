@@ -10,6 +10,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 export 'package:flutter/physics.dart' show Tolerance;
 
@@ -277,6 +278,14 @@ class EdgeDraggingAutoScroller {
           _offsetExtent(viewportOrigin, _scrollDirection);
       final double viewportEnd =
           viewportStart + _sizeExtent(globalRect.size, _scrollDirection);
+      if (_sizeExtent(globalRect.size, _scrollDirection) <=
+          precisionErrorTolerance) {
+        // A viewport with no extent can never contain the target, so there is
+        // nothing to scroll towards.
+        _scrolling = false;
+
+        return;
+      }
 
       final double proxyStart = _offsetExtent(
         _dragTargetRelatedToScrollOrigin.topLeft,
@@ -365,6 +374,7 @@ class EdgeDraggingAutoScroller {
           return;
         }
       }
+      final double pixelsBeforeMove = scrollable.position.pixels;
       await scrollable.position.moveTo(
         newOffset,
         duration: _currentDuration ?? _animationDuration,
@@ -372,7 +382,16 @@ class EdgeDraggingAutoScroller {
         // clamp: true,
       );
       onScrollViewScrolled?.call();
-      if (_scrolling) {
+      if (scrollable.position.pixels == pixelsBeforeMove) {
+        // A move that changes nothing cannot make progress; retrying would spin.
+        _scrolling = false;
+
+        return;
+      }
+      // A zero-duration move completes without yielding, so the repeat waits
+      // for the next frame to keep the UI responsive.
+      await SchedulerBinding.instance.endOfFrame;
+      if (_scrolling && scrollable.mounted) {
         await _scroll();
       }
     } catch (e) {
